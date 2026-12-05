@@ -1,24 +1,32 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { PARTS, LESSONS, snippets } from './data.js';
-import GEN from './generated.json';
+import { PARTS, LESSONS } from './data.js';
 import { highlight } from './highlight.js';
 import Editor from './Editor.jsx';
 import { Wobble, Crab, MoveDiagram, BorrowDiagram } from './Doodles.jsx';
+import { store, norm, KNOWN, Rich, Console, RUSTC } from './shared.jsx';
+import { runLive, playUrl } from './playground-api.js';
+import { buildIndex, search, terms, highlightParts } from './search.js';
+import FixGame, { PUZZLES } from './FixGame.jsx';
 
 const BY_ID = Object.fromEntries(LESSONS.map((l) => [l.id, l]));
-const RUSTC = 'rustc 1.97';
+const INDEX = buildIndex(LESSONS);
 
-const store = {
-  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
-};
-const playUrl = (code) => 'https://play.rust-lang.org/?version=stable&mode=debug&edition=2021&code=' + encodeURIComponent(code);
-const norm = (c) => c.replace(/\s+/g, ' ').trim();
-
-// Every snippet we compiled ahead of time, looked up by its (whitespace-normalised) code.
-const KNOWN = new Map();
-for (const s of snippets()) if (s.code && GEN[s.key]) KNOWN.set(norm(s.code), GEN[s.key]);
-for (const l of LESSONS) l.examples.forEach((e) => { if (e.verify === false) KNOWN.set(norm(e.code), { ok: true, stdout: e.output + '\n', stderr: '', exit: 0, manual: true }); });
+// Section jumps from search: the target element id is remembered here and scrolled to once the lesson has rendered.
+let pendingAnchor = null;
+const anchorId = (lessonId, anchor) => `s-${lessonId}-${anchor}`;
+function scrollToAnchor(id) {
+  const el = document.getElementById(id);
+  if (!el) return false;
+  el.scrollIntoView({ block: 'start' });
+  el.classList.remove('flash');
+  void el.offsetWidth; // restart the animation
+  el.classList.add('flash');
+  return true;
+}
+// Progress lives in localStorage. Old or hand-edited values can be the wrong shape, so they are cleaned on read.
+const readDone = () => { const v = store.get('rs-done', []); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; };
+const readGot = () => { const v = store.get('rs-got', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
+const onKeyToggle = (fn) => (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); fn(); } };
 
 /* ---------- Claude (sample capability), optional ---------- */
 let sampleP = null;
@@ -58,17 +66,24 @@ ${code}`;
 }
 
 /* ---------- small helpers ---------- */
-function Rich({ text }) {
-  const parts = text.split(/(`[^`]+`)/g);
-  return parts.map((p, i) => (p.startsWith('`') && p.endsWith('`') && p.length > 2 ? <code key={i} className="ic">{p.slice(1, -1)}</code> : <React.Fragment key={i}>{p}</React.Fragment>));
-}
-
 function CopyBtn({ text, label = 'Copy' }) {
   const [done, setDone] = useState(false);
   const go = async () => {
     try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1400); } catch { /* clipboard refused */ }
   };
   return <button className="btn ghost sm" onClick={go}>{done ? 'Copied ✓' : label}</button>;
+}
+
+// Comparison tables in deep sections: { head: [...], rows: [[...], ...] }. Cells use the same Rich text as paragraphs.
+function Table({ t }) {
+  return (
+    <div className="tbl-wrap scroll">
+      <table className="tbl">
+        <thead><tr>{t.head.map((h, i) => <th key={i} scope="col"><Rich text={h} /></th>)}</tr></thead>
+        <tbody>{t.rows.map((r, i) => <tr key={i}>{r.map((c, j) => (j === 0 ? <th key={j} scope="row"><Rich text={c} /></th> : <td key={j}><Rich text={c} /></td>))}</tr>)}</tbody>
+      </table>
+    </div>
+  );
 }
 
 function StaticCode({ code, lang }) {
@@ -87,58 +102,48 @@ function StaticCode({ code, lang }) {
 }
 
 /* ---------- the playground ---------- */
-function Console({ state, href }) {
-  if (state.kind === 'idle') return <div className="console idle"><span className="prompt">$</span> Press <b>Run</b> (or Ctrl/⌘ + Enter) to compile and run.</div>;
-  if (state.kind === 'running') return <div className="console"><span className="prompt">$</span> {state.msg}<span className="blink">▌</span></div>;
-  if (state.kind === 'offline') {
-    return (
-      <div className="console">
-        <p className="c-note">You changed the code, and this edited version hasn’t been compiled here before. Live checking isn’t available in this view, so run it on the official Rust Playground. It takes a couple of seconds.</p>
-        <a className="btn primary sm" href={href} target="_blank" rel="noopener noreferrer">Compile it on play.rust-lang.org ↗</a>
-      </div>
-    );
-  }
-  if (state.kind === 'fail') return <div className="console"><p className="c-err">{state.msg}</p><a className="btn sm" href={href} target="_blank" rel="noopener noreferrer">Open in Rust Playground ↗</a></div>;
-  const r = state.res;
-  const panicked = r.ok && r.exit && r.exit !== 0;
-  return (
-    <div className="console">
-      <div className="c-head">
-        {!r.ok ? <span className="pill bad">Compile error</span> : panicked ? <span className="pill warn">Panicked at runtime</span> : <span className="pill good">Ran fine</span>}
-        <span className={'src ' + (r.claude ? 'ai' : '')}>{r.claude ? 'Predicted by Claude — confirm on the official Playground' : r.manual ? 'Output from the official Playground (needs tokio)' : `Real output · ${RUSTC}`}</span>
-      </div>
-      {r.ok && <pre className="c-out">{r.stdout || '(no output)'}</pre>}
-      {r.stderr && <pre className={'c-err-out' + (!r.ok || panicked ? ' red' : '')}>{r.stderr}</pre>}
-      {r.explanation && <p className="c-note"><Rich text={r.explanation} /></p>}
-    </div>
-  );
-}
-
-function Playground({ example, storeKey, compact }) {
+function Playground({ example, storeKey, compact, id }) {
   const [code, setCode] = useState(() => store.get(storeKey, example.code));
   const [state, setState] = useState({ kind: 'idle' });
   const [active, setActive] = useState(null); // experiment index
   const [explain, setExplain] = useState(null);
   const [canAsk, setCanAsk] = useState(false);
   const timer = useRef(null);
+  const live = useRef(null); // AbortController of the live run in flight
   const edited = norm(code) !== norm(example.code);
   const exps = example.experiments || [];
 
   useEffect(() => { store.set(storeKey, code); }, [code, storeKey]);
-  useEffect(() => { getSample().then((s) => setCanAsk(!!s)); return () => clearTimeout(timer.current); }, []);
+  useEffect(() => { getSample().then((s) => setCanAsk(!!s)); return () => { clearTimeout(timer.current); live.current?.abort(); }; }, []);
 
 
-  const run = async (src = code) => {
+  // Unchanged code shows its precompiled output instantly; edited code (or “Run live”) goes to the Rust Playground.
+  // If the Playground can’t be reached, precompiled output is the fallback, then Claude, then the offline note.
+  const run = async (src = code, forceLive = false) => {
     clearTimeout(timer.current);
+    live.current?.abort();
     const known = KNOWN.get(norm(src));
-    if (known) {
+    if (known && !forceLive) {
       setState({ kind: 'running', msg: 'cargo run' });
       timer.current = setTimeout(() => setState({ kind: 'done', res: known }), 380);
       return;
     }
+    const ctl = new AbortController();
+    live.current = ctl;
+    setState({ kind: 'running', msg: 'Compiling on play.rust-lang.org…' });
+    let why = '';
+    try {
+      const res = await runLive(src, ctl.signal);
+      if (!ctl.signal.aborted) setState({ kind: 'done', res });
+      return;
+    } catch (e) {
+      if (ctl.signal.aborted || e.kind === 'aborted') return;
+      why = e.message;
+    }
+    if (known) { setState({ kind: 'done', res: { ...known, fallback: why } }); return; }
     const s = await getSample();
-    if (!s) { setState({ kind: 'offline' }); return; }
-    setState({ kind: 'running', msg: 'Asking Claude to check your edit…' });
+    if (!s) { setState({ kind: 'offline', reason: why }); return; }
+    setState({ kind: 'running', msg: 'Playground unreachable. Asking Claude to check your edit…' });
     try {
       const res = await claudeRun(src);
       setState(res ? { kind: 'done', res } : { kind: 'offline' });
@@ -164,7 +169,7 @@ function Playground({ example, storeKey, compact }) {
   };
 
   return (
-    <div className={'pg card' + (compact ? ' compact' : '')}>
+    <div className={'pg card' + (compact ? ' compact' : '')} id={id}>
       <div className="pg-head">
         <span className="dots" aria-hidden="true"><i /><i /><i /></span>
         <span className="pg-title">{example.title}</span>
@@ -174,10 +179,11 @@ function Playground({ example, storeKey, compact }) {
       <Editor value={code} onChange={(v) => { setCode(v); if (active != null && v !== exps[active].code) setActive(null); }} onRun={() => run()} label={example.title} />
       <div className="pg-actions">
         <button className="btn primary run" onClick={() => run()}>▶ Run</button>
+        {KNOWN.has(norm(code)) && <button className="btn sm" onClick={() => run(code, true)} title="Compile this exact code on play.rust-lang.org now">⚡ Run live</button>}
         {edited && <button className="btn sm" onClick={reset}>↺ Reset</button>}
         <CopyBtn text={code} />
         {canAsk && <button className="btn ghost sm" onClick={doExplain}>Explain this code</button>}
-        <a className="btn ghost sm" href={playUrl(code)} target="_blank" rel="noopener noreferrer">Official Playground ↗</a>
+        <a className="btn ghost sm" href={playUrl(code)} target="_blank" rel="noopener noreferrer">Open in Playground ↗</a>
       </div>
       {exps.length > 0 && (
         <div className="exps">
@@ -221,8 +227,29 @@ function Quiz({ quiz, id }) {
   );
 }
 
+// A tickable “Remember” list. Ticks are kept per lesson in localStorage (rs-got) and shared with the Reminders page.
+function RememberList({ lesson, got, toggleGot }) {
+  const mine = got[lesson.id] || [];
+  return (
+    <ul className="ticklist">
+      {lesson.remember.map((r, i) => {
+        const on = mine.includes(i);
+        return (
+          <li key={i} className={on ? 'got' : ''} role="checkbox" aria-checked={on} tabIndex={0}
+            onClick={() => toggleGot(lesson.id, i)} onKeyDown={onKeyToggle(() => toggleGot(lesson.id, i))}>
+            <span className={'check' + (on ? ' yes' : '')} aria-hidden="true">{on ? '✓' : ''}</span>
+            <span className="tick-text">{r}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+const gotCount = (got, l) => (got[l.id] || []).filter((i) => i < l.remember.length).length;
+
 /* ---------- views ---------- */
-function Home({ done, go }) {
+function Home({ done: rawDone, go, toggleDone }) {
+  const done = rawDone.filter((id) => BY_ID[id]);
   const next = LESSONS.find((l) => !done.includes(l.id)) || LESSONS[0];
   const nEx = LESSONS.reduce((n, l) => n + l.examples.length + l.deep.filter((d) => d.code && !d.lang && d.run !== false).length, 0);
   const nX = LESSONS.reduce((n, l) => n + l.examples.reduce((m, e) => m + e.experiments.length, 0), 0);
@@ -231,10 +258,11 @@ function Home({ done, go }) {
       <section className="hero">
         <div className="hero-text">
           <h1 className="hand">Rust, sketched out.</h1>
-          <p className="lede">The official Rust Book, retold in plain words on notebook paper. {LESSONS.length} lessons, {nEx} runnable programs, {nX} “what if” experiments with real compiler output, a reminder card for every topic and a quiz to check yourself.</p>
+          <p className="lede">The official Rust Book, retold in plain words on notebook paper. {LESSONS.length} lessons, {nEx} runnable programs, {nX} “what if” experiments with real compiler output, a reminder card for every topic, a quiz to check yourself and {PUZZLES.length} “fix the compiler error” puzzles.</p>
           <div className="hero-cta">
             <button className="btn primary big" onClick={() => go(next.id)}>{done.length ? 'Continue: ' : 'Start: '}{next.title} →</button>
             <button className="btn big" onClick={() => go('scratch')}>Open playground</button>
+            <button className="btn big" onClick={() => go('fix')}>Fix the compiler error</button>
           </div>
           <p className="progress-line">{done.length} of {LESSONS.length} lessons ticked off</p>
           <div className="bar"><i style={{ width: (done.length / LESSONS.length) * 100 + '%' }} /></div>
@@ -247,11 +275,15 @@ function Home({ done, go }) {
             <h2 className="hand"><span className="num">{pi + 1}</span>{p.part}</h2>
             <div className="stops">
               {p.lessons.map((l) => (
-                <button key={l.id} className={'stop card' + (done.includes(l.id) ? ' done' : '')} onClick={() => go(l.id)}>
-                  <span className="stop-title">{l.title}</span>
-                  <span className="stop-tag">{l.tag}</span>
-                  {done.includes(l.id) && <span className="tick" aria-label="done">✓</span>}
-                </button>
+                <div key={l.id} className="stop-wrap">
+                  <button className={'stop card' + (done.includes(l.id) ? ' done' : '')} onClick={() => go(l.id)}>
+                    <span className="stop-title">{l.title}</span>
+                    <span className="stop-tag">{l.tag}</span>
+                  </button>
+                  <button className={'tick' + (done.includes(l.id) ? '' : ' off')} role="checkbox" aria-checked={done.includes(l.id)}
+                    aria-label={(done.includes(l.id) ? 'Untick ' : 'Tick off ') + l.title} title={done.includes(l.id) ? 'Learned (click to undo)' : 'Mark as learned'}
+                    onClick={() => toggleDone(l.id)}>{done.includes(l.id) ? '✓' : ''}</button>
+                </div>
               ))}
             </div>
           </div>
@@ -261,10 +293,17 @@ function Home({ done, go }) {
   );
 }
 
-function Lesson({ lesson, done, toggleDone, go }) {
+function Lesson({ lesson, done, toggleDone, got, toggleGot, go }) {
   const idx = LESSONS.findIndex((l) => l.id === lesson.id);
   const prev = LESSONS[idx - 1], next = LESSONS[idx + 1];
   const isDone = done.includes(lesson.id);
+  useEffect(() => {
+    if (!pendingAnchor) return;
+    const target = pendingAnchor;
+    pendingAnchor = null;
+    // wait a frame so the hashchange scroll-to-top has happened first
+    requestAnimationFrame(() => scrollToAnchor(target));
+  }, [lesson.id]);
   return (
     <article className="lesson">
       <p className="crumb">{lesson.part} · lesson {idx + 1} of {LESSONS.length}</p>
@@ -289,9 +328,10 @@ function Lesson({ lesson, done, toggleDone, go }) {
         <section id="explained">
           <h2 className="hand section">Explained, step by step</h2>
           {lesson.deep.map((d, k) => (
-            <div className="deep" key={k}>
+            <div className="deep" key={k} id={anchorId(lesson.id, 'd' + k)}>
               <h3 className="hand"><span className="deep-n">{k + 1}</span>{d.h}</h3>
               {d.text.map((t, i) => <p key={i}><Rich text={t} /></p>)}
+              {d.table && <Table t={d.table} />}
               {d.code && (d.lang || d.run === false
                 ? <StaticCode code={d.code} lang={d.lang} />
                 : <Playground compact example={{ title: 'Try it', code: d.code }} storeKey={`rs2-deep-${lesson.id}-${k}`} />)}
@@ -303,14 +343,15 @@ function Lesson({ lesson, done, toggleDone, go }) {
       <section id="try">
         <h2 className="hand section">Playground</h2>
         <p className="hint">Press <b>Run</b> to see the real output. Tap a <b>What if…</b> chip to break the code on purpose and read the actual compiler message. Edit anything you like; your changes are kept in this browser.</p>
-        {lesson.examples.map((ex, i) => <Playground key={lesson.id + i} example={ex} storeKey={`rs2-code-${lesson.id}-${i}`} />)}
+        {lesson.examples.map((ex, i) => <Playground key={lesson.id + i} id={anchorId(lesson.id, 'e' + i)} example={ex} storeKey={`rs2-code-${lesson.id}-${i}`} />)}
       </section>
 
       <div className="duo" id="recap">
         <section className="card remember">
           <span className="tape" aria-hidden="true" />
           <h2 className="hand">Remember</h2>
-          <ul>{lesson.remember.map((r, i) => <li key={i}>{r}</li>)}</ul>
+          <p className="tick-count">{gotCount(got, lesson)} of {lesson.remember.length} ticked: tap a line once it sticks</p>
+          <RememberList lesson={lesson} got={got} toggleGot={toggleGot} />
         </section>
         <section className="card mistake">
           <h2 className="hand">Common mistake</h2>
@@ -324,7 +365,7 @@ function Lesson({ lesson, done, toggleDone, go }) {
       <Quiz quiz={lesson.quiz} id={lesson.id} />
 
       <div className="lesson-foot">
-        <button className={'btn ' + (isDone ? '' : 'primary')} onClick={() => toggleDone(lesson.id)}>{isDone ? '✓ Learned (undo)' : 'Mark as learned'}</button>
+        <button className={'btn ' + (isDone ? '' : 'primary')} aria-pressed={isDone} onClick={() => toggleDone(lesson.id)}>{isDone ? '✓ Learned (undo)' : 'Mark as learned'}</button>
         <a className="btn ghost" href={lesson.official} target="_blank" rel="noopener noreferrer">Official chapter ↗</a>
       </div>
       <nav className="pager">
@@ -335,16 +376,20 @@ function Lesson({ lesson, done, toggleDone, go }) {
   );
 }
 
-function CheatSheet({ go }) {
+function CheatSheet({ go, got, toggleGot }) {
+  const total = LESSONS.reduce((n, l) => n + l.remember.length, 0);
+  const ticked = LESSONS.reduce((n, l) => n + gotCount(got, l), 0);
   return (
     <div className="cheat">
       <h1 className="hand title">Reminder cards</h1>
-      <p className="lede">Every “Remember” note in one place. Skim it before an interview, a code review, or whenever Rust feels foggy.</p>
+      <p className="lede">Every “Remember” note in one place. Skim it before an interview, a code review, or whenever Rust feels foggy. Tick a card line once you know it cold.</p>
+      <p className="progress-line">{ticked} of {total} reminders ticked</p>
+      <div className="bar"><i style={{ width: (total ? (ticked / total) * 100 : 0) + '%' }} /></div>
       <div className="cheat-grid">
         {LESSONS.map((l, i) => (
           <section key={l.id} className="card cheat-card" style={{ '--tilt': ((i % 5) - 2) * 0.45 + 'deg' }}>
             <h2 className="hand"><button className="link" onClick={() => go(l.id)}>{l.title}</button></h2>
-            <ul>{l.remember.map((r, j) => <li key={j}>{r}</li>)}</ul>
+            <RememberList lesson={l} got={got} toggleGot={toggleGot} />
           </section>
         ))}
       </div>
@@ -365,7 +410,7 @@ function FreePlay() {
   return (
     <div className="free">
       <h1 className="hand title">Playground</h1>
-      <p className="lede">Your own scratch pad. Start from a template or paste any Rust program. Programs from the lessons show their real output straight away; new code is checked by Claude when that’s available here, or you can send it to the official Rust Playground.</p>
+      <p className="lede">Your own scratch pad. Start from a template or paste any Rust program. Programs from the lessons show their real output straight away; new code is compiled live on the official Rust Playground (play.rust-lang.org).</p>
       <div className="exps">
         <span className="exps-label hand">Start from</span>
         {STARTERS.map((s, i) => <button key={s.title} className={'chip' + (pick === i ? ' on' : '')} onClick={() => setPick(i)}>{s.title}</button>)}
@@ -396,8 +441,11 @@ function initialTheme() {
 
 export default function App() {
   const [route, setRoute] = useState(readHash());
-  const [done, setDone] = useState(() => store.get('rs-done', []));
+  const [done, setDone] = useState(readDone);
+  const [got, setGot] = useState(readGot);
   const [q, setQ] = useState('');
+  const [sel, setSel] = useState(0);
+  const searchRef = useRef(null);
   const [navOpen, setNavOpen] = useState(false);
   const [theme, setTheme] = useState(initialTheme);
 
@@ -408,31 +456,67 @@ export default function App() {
     store.set('rs-mode', theme);
   }, [theme]);
   useEffect(() => { store.set('rs-done', done); }, [done]);
+  useEffect(() => { store.set('rs-got', got); }, [got]);
+  // Keep ticks in sync when the site is open in more than one tab.
+  useEffect(() => {
+    const on = (e) => { if (e.key === 'rs-done') setDone(readDone()); if (e.key === 'rs-got') setGot(readGot()); };
+    window.addEventListener('storage', on);
+    return () => window.removeEventListener('storage', on);
+  }, []);
   useEffect(() => {
     const on = () => { setRoute(readHash()); setNavOpen(false); window.scrollTo(0, 0); };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
 
-  const go = (id) => {
-    if (readHash() === id) { window.scrollTo(0, 0); setNavOpen(false); return; }
+  // go(id) opens a page; go(id, anchor) also scrolls to a section ('d3') or example ('e1') of a lesson.
+  const go = (id, anchor) => {
+    const target = anchor ? anchorId(id, anchor) : null;
+    if (readHash() === id) {
+      setNavOpen(false);
+      if (!target || !scrollToAnchor(target)) window.scrollTo(0, 0);
+      return;
+    }
+    pendingAnchor = target;
     location.hash = id;
     if (!id) setRoute('');
   };
+  const focusSearch = () => {
+    setNavOpen(true);
+    requestAnimationFrame(() => { searchRef.current?.focus(); searchRef.current?.select(); });
+  };
+  // Ctrl/⌘ + K anywhere, or / when not typing, jumps to the search box.
+  useEffect(() => {
+    const on = (e) => {
+      const t = e.target;
+      const typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); focusSearch(); }
+      else if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); focusSearch(); }
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, []);
   const toggleDone = (id) => setDone((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id]));
+  const toggleGot = (id, i) => setGot((g) => { const cur = g[id] || []; return { ...g, [id]: cur.includes(i) ? cur.filter((x) => x !== i) : [...cur, i] }; });
 
-  const filtered = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    if (!s) return null;
-    return LESSONS.filter((l) => [l.title, l.tag, l.intro, ...l.points, ...l.remember, ...l.deep.flatMap((d) => [d.h, ...d.text])].join(' ').toLowerCase().includes(s));
-  }, [q]);
+  const results = useMemo(() => (q.trim() ? search(INDEX, q) : null), [q]);
+  useEffect(() => { setSel(0); }, [q]);
+  const openHit = (h) => go(h.entry.id, h.entry.anchor);
+  const onSearchKey = (e) => {
+    if (!results) { if (e.key === 'Escape') e.currentTarget.blur(); return; }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setSel((i) => Math.min(i + 1, results.length - 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((i) => Math.max(i - 1, 0)); }
+    else if (e.key === 'Enter' && results[sel]) { e.preventDefault(); openHit(results[sel]); }
+    else if (e.key === 'Escape') { e.preventDefault(); setQ(''); }
+  };
 
   const lesson = BY_ID[route];
   let view;
-  if (lesson) view = <Lesson key={lesson.id} lesson={lesson} done={done} toggleDone={toggleDone} go={go} />;
-  else if (route === 'cheatsheet') view = <CheatSheet go={go} />;
+  if (lesson) view = <Lesson key={lesson.id} lesson={lesson} done={done} toggleDone={toggleDone} got={got} toggleGot={toggleGot} go={go} />;
+  else if (route === 'cheatsheet') view = <CheatSheet go={go} got={got} toggleGot={toggleGot} />;
   else if (route === 'scratch') view = <FreePlay />;
-  else view = <Home done={done} go={go} />;
+  else if (route === 'fix') view = <FixGame go={go} />;
+  else view = <Home done={done} go={go} toggleDone={toggleDone} />;
 
   return (
     <div className="shell">
@@ -443,6 +527,8 @@ export default function App() {
         <nav className="top-links">
           <button className={'tl' + (route === 'cheatsheet' ? ' on' : '')} onClick={() => go('cheatsheet')}>Reminders</button>
           <button className={'tl' + (route === 'scratch' ? ' on' : '')} onClick={() => go('scratch')}>Playground</button>
+          <button className={'tl' + (route === 'fix' ? ' on' : '')} onClick={() => go('fix')}>Fix the error</button>
+          <button className="tl tl-search" onClick={focusSearch} aria-label="Search lessons (Ctrl+K)">Search <kbd>Ctrl K</kbd></button>
         </nav>
         <div className="mode" role="group" aria-label="Theme">
           <button className={theme === 'light' ? 'on' : ''} onClick={() => setTheme('light')} aria-pressed={theme === 'light'}>☀<span className="mode-label"> Paper</span></button>
@@ -453,20 +539,19 @@ export default function App() {
       <div className="body">
         <aside className={'side' + (navOpen ? ' open' : '')}>
           <label className="search">
-            <span className="sr">Search lessons</span>
-            <input type="search" placeholder="Search: borrow, Vec, ?, trait…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <span className="sr">Search lessons, sections and code</span>
+            <input ref={searchRef} type="search" placeholder="Search: borrow, Vec, ?, trait…  ( / )" value={q}
+              onChange={(e) => setQ(e.target.value)} onKeyDown={onSearchKey}
+              role="combobox" aria-expanded={!!results} aria-controls="search-results" aria-autocomplete="list"
+              aria-activedescendant={results && results[sel] ? 'hit-' + sel : undefined} />
           </label>
-          {filtered ? (
-            <div className="side-part">
-              <h3 className="hand">{filtered.length} match{filtered.length === 1 ? '' : 'es'}</h3>
-              {filtered.length === 0 && <p className="empty">Nothing found. Try “ownership” or “iterator”.</p>}
-              {filtered.map((l) => <SideLink key={l.id} l={l} route={route} done={done} go={go} />)}
-            </div>
+          {results ? (
+            <SearchResults results={results} sel={sel} setSel={setSel} q={q} open={openHit} />
           ) : (
             PARTS.map((p) => (
               <div className="side-part" key={p.part}>
                 <h3 className="hand">{p.part}</h3>
-                {p.lessons.map((l) => <SideLink key={l.id} l={l} route={route} done={done} go={go} />)}
+                {p.lessons.map((l) => <SideLink key={l.id} l={l} route={route} done={done} toggleDone={toggleDone} go={go} />)}
               </div>
             ))
           )}
@@ -479,11 +564,42 @@ export default function App() {
   );
 }
 
-function SideLink({ l, route, done, go }) {
+// Ranked search hits with highlighted matches. Arrow keys move, Enter opens, Esc clears (handled on the input).
+function SearchResults({ results, sel, setSel, q, open }) {
+  const ts = terms(q);
+  const list = useRef(null);
+  useEffect(() => { list.current?.querySelector('.hit.on')?.scrollIntoView({ block: 'nearest' }); }, [sel]);
+  const Hl = ({ text }) => highlightParts(text, ts).map((p, i) => (p.hit ? <mark key={i}>{p.s}</mark> : <React.Fragment key={i}>{p.s}</React.Fragment>));
+  const kindLabel = { lesson: 'Lesson', section: 'Section', example: 'Example' };
   return (
-    <button className={'side-link' + (route === l.id ? ' on' : '')} onClick={() => go(l.id)}>
-      <span className={'check' + (done.includes(l.id) ? ' yes' : '')} aria-hidden="true">{done.includes(l.id) ? '✓' : ''}</span>
-      {l.title}
-    </button>
+    <div className="side-part">
+      <h3 className="hand">{results.length === 40 ? '40+ matches' : `${results.length} match${results.length === 1 ? '' : 'es'}`}</h3>
+      {results.length === 0 && <p className="empty">Nothing found. Try “ownership”, “iterator” or a bit of code like “&mut”.</p>}
+      <ul className="hits" id="search-results" role="listbox" ref={list} aria-label="Search results">
+        {results.map((h, i) => (
+          <li key={h.entry.id + (h.entry.anchor || '')} id={'hit-' + i} role="option" aria-selected={i === sel}
+            className={'hit' + (i === sel ? ' on' : '')} onMouseEnter={() => setSel(i)} onClick={() => open(h)}>
+            <span className="hit-title"><Hl text={h.entry.title} /></span>
+            <span className="hit-meta">{kindLabel[h.entry.kind]}{h.entry.kind !== 'lesson' ? ' · ' + h.entry.lessonTitle : ' · ' + h.entry.part}</span>
+            {h.snippet && <span className={'hit-snip' + (h.field === 'code' ? ' code-snip' : '')}><Hl text={h.snippet} /></span>}
+          </li>
+        ))}
+      </ul>
+      <p className="empty">↑ ↓ to move · Enter to open · Esc to clear</p>
+    </div>
+  );
+}
+
+// The box toggles “learned”; the title opens the lesson. They are separate buttons so neither swallows the other’s click.
+function SideLink({ l, route, done, toggleDone, go }) {
+  const on = done.includes(l.id);
+  return (
+    <div className={'side-row' + (route === l.id ? ' on' : '')}>
+      <button className="check-btn" role="checkbox" aria-checked={on} aria-label={(on ? 'Untick ' : 'Tick off ') + l.title}
+        title={on ? 'Learned (click to undo)' : 'Mark as learned'} onClick={() => toggleDone(l.id)}>
+        <span className={'check' + (on ? ' yes' : '')} aria-hidden="true">{on ? '✓' : ''}</span>
+      </button>
+      <button className="side-link" onClick={() => go(l.id)}>{l.title}</button>
+    </div>
   );
 }
