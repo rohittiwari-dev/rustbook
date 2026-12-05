@@ -1,10 +1,11 @@
 import { partsA } from '../src/content-a.js';
 import { partsB } from '../src/content-b.js';
+import { partsC } from '../src/content-c.js';
 import { execSync } from 'child_process';
 import fs from 'fs';
 const dir = '/tmp/rsv'; fs.mkdirSync(dir, { recursive: true });
 let fail = 0, n = 0;
-for (const p of [...partsA, ...partsB]) for (const l of p.lessons) l.examples.forEach((e, i) => {
+for (const p of [...partsA, ...partsB, ...partsC]) for (const l of p.lessons) l.examples.forEach((e, i) => {
   if (e.verify === false) return;
   n++;
   const f = `${dir}/${l.id}_${i}.rs`; fs.writeFileSync(f, e.code);

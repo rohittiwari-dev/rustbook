@@ -1,13 +1,18 @@
 import { partsA } from './content-a.js';
 import { partsB } from './content-b.js';
+import { partsC } from './content-c.js';
 import { extras } from './extras.js';
 import { newLessons } from './new-lessons.js';
+import { moreLessons } from './more-lessons.js';
+import { moreLessons2 } from './more-lessons-2.js';
+import { moreLessons3 } from './more-lessons-3.js';
+import { deeper } from './deeper.js';
 
 const applyEdit = (code, x) => (code.includes(x.find) ? code.replace(x.find, x.replace) : null);
 
 function build() {
-  const parts = [...partsA, ...partsB].map((p) => ({ part: p.part, lessons: [...p.lessons] }));
-  for (const [id, nl] of Object.entries(newLessons)) {
+  const parts = [...partsA, ...partsB, ...partsC].map((p) => ({ part: p.part, lessons: [...p.lessons] }));
+  for (const [id, nl] of Object.entries({ ...newLessons, ...moreLessons, ...moreLessons2, ...moreLessons3 })) {
     const part = parts.find((p) => p.lessons.some((l) => l.id === nl.after));
     const i = part.lessons.findIndex((l) => l.id === nl.after);
     part.lessons.splice(i + 1, 0, { ...nl, id });
@@ -15,8 +20,9 @@ function build() {
   for (const p of parts) {
     p.lessons = p.lessons.map((l) => {
       const ex = extras[l.id] || {};
-      const deep = l.deep || ex.deep || [];
-      const examples = l.examples.map((e, i) => ({
+      const more = deeper[l.id] || {};
+      const deep = [...(l.deep || ex.deep || []), ...(more.deep || [])];
+      const examples = [...l.examples, ...(more.examples || [])].map((e, i) => ({
         ...e,
         experiments: (e.experiments || (ex.experiments || [])[i] || []).map((x) => ({ ...x, code: applyEdit(e.code, x) })),
       }));
