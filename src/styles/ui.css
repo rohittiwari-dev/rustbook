@@ -1,0 +1,20 @@
+/* sketchy cards & buttons */
+.card {
+  background: var(--card); border: 2.5px solid var(--ink); border-radius: var(--sk);
+  box-shadow: 4px 5px 0 var(--shadow); padding: 18px 22px; margin: 22px 0; position: relative;
+}
+.btn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 16px;
+  border: 2px solid var(--ink); border-radius: 15px 225px 15px 255px / 255px 15px 225px 15px;
+  background: var(--card); color: var(--ink); cursor: pointer; text-decoration: none; font-weight: 700; font-size: 15px;
+  box-shadow: 2px 3px 0 var(--shadow); transition: transform .12s, box-shadow .12s;
+}
+.btn:hover { transform: translate(-1px, -2px) rotate(-.6deg); box-shadow: 3px 5px 0 var(--shadow); }
+.btn:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--shadow); }
+.btn.primary { background: var(--rust); color: #1f1d1a; }
+.btn.ghost { box-shadow: none; border-style: dashed; }
+.btn.sm { min-height: 40px; padding: 6px 12px; font-size: 14px; }
+.btn.big { font-size: 17px; padding: 10px 20px; }
+.btn.run { font-size: 16px; padding-inline: 22px; }
+:focus-visible { outline: 3px dashed var(--accent); outline-offset: 3px; }
+.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline wavy; cursor: pointer; font: inherit; }

@@ -1,4 +1,4 @@
-import { snippets, LESSONS } from '../src/data.js';
+import { snippets, LESSONS } from '../src/content/index.js';
 import { spawnSync } from 'child_process';
 import fs from 'fs';
 const root = '/tmp/rsgen'; fs.rmSync(root, { recursive: true, force: true }); fs.mkdirSync(root + '/src', { recursive: true });
@@ -16,9 +16,12 @@ for (const s of snippets()) {
     continue;
   }
   const r = spawnSync(root + '/bin', [], { encoding: 'utf8', timeout: 10000 });
-  res[s.key] = { ok: true, stdout: r.stdout, stderr: r.stderr, exit: r.status };
-  if (r.status !== 0 && !s.key.includes('/x')) { bad++; console.log('BASE PANICS', s.key, r.stderr); }
+  // A crash (signal, e.g. a segfault from deliberate UB) or a timeout has no exit status; record it as a failure.
+  res[s.key] = r.status == null
+    ? { ok: true, stdout: r.stdout, stderr: (r.stderr || '') + `\n(process killed by ${r.signal || 'timeout'})`, exit: 139 }
+    : { ok: true, stdout: r.stdout, stderr: r.stderr, exit: r.status };
+  if (res[s.key].exit !== 0 && !s.key.includes('/x')) { bad++; console.log('BASE PANICS', s.key, r.stderr); }
 }
-fs.writeFileSync('src/generated.json', JSON.stringify(res));
+fs.writeFileSync('src/content/generated/generated.json', JSON.stringify(res));
 const xs = Object.entries(res).filter(([k]) => k.includes('/x'));
 console.log(Object.keys(res).length, 'snippets;', xs.filter(([, v]) => !v.ok).length, 'experiments fail to compile;', xs.filter(([, v]) => v.ok && v.exit !== 0).length, 'panic;', 'problems:', bad);

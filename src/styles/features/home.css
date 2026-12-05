@@ -1,0 +1,32 @@
+/* home */
+.hero { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 24px; align-items: center; }
+.hero h1 { font-size: clamp(48px, 7vw, 78px); line-height: 1; margin: 0 0 12px; text-wrap: balance; }
+.lede { font-size: 18px; color: var(--muted); max-width: 66ch; }
+.hero-cta { display: flex; flex-wrap: wrap; gap: 12px; margin: 22px 0 14px; }
+.progress-line { font-family: var(--hand); font-size: 22px; margin: 6px 0; }
+.bar { height: 14px; border: 2px solid var(--ink); border-radius: 20px 6px 18px 8px; overflow: hidden; max-width: 420px; }
+.bar i { display: block; height: 100%; background: repeating-linear-gradient(45deg, var(--rust) 0 8px, var(--rust-hi) 8px 14px); }
+.hero-art { position: relative; display: grid; place-items: center; padding: 20px 0 56px; }
+.sticky {
+  position: absolute; bottom: 0; right: 4%; max-width: 240px; background: var(--note); padding: 10px 14px;
+  font-family: var(--hand); font-size: 20px; line-height: 1.15; transform: rotate(3deg); box-shadow: 3px 4px 0 var(--shadow); border: 2px solid var(--ink);
+}
+.crab.wave .claw-r { transform-origin: 150px 70px; animation: wave 1.6s ease-in-out infinite; }
+@keyframes wave { 50% { transform: rotate(-14deg); } }
+.map { margin-top: 30px; }
+.map-part h2 { font-size: 36px; margin: 30px 0 4px; display: flex; align-items: center; gap: 12px; }
+.num { display: inline-grid; place-items: center; width: 42px; height: 42px; border: 2.5px solid var(--ink); border-radius: 50% 45% 52% 48%; background: var(--note); font-size: 26px; flex: none; }
+.stops { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 16px; }
+.stop { margin: 8px 0; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; transition: transform .12s; color: var(--ink); }
+.stop:nth-child(odd) { transform: rotate(-.6deg); }
+.stop:nth-child(even) { transform: rotate(.5deg); }
+.stop:hover { transform: translateY(-3px) rotate(0); }
+.stop-title { font-weight: 800; font-size: 17px; }
+.stop-tag { font-size: 13.5px; color: var(--muted); }
+.stop.done { background: var(--note); }
+.stop-wrap { position: relative; }
+.stop-wrap .stop { width: 100%; }
+.stop-wrap .tick { top: -4px; }
+.tick { cursor: pointer; padding: 0; font: inherit; z-index: 1; position: absolute; top: -12px; right: -8px; width: 32px; height: 32px; border-radius: 50%; background: var(--good); color: var(--on-solid); display: grid; place-items: center; font-weight: 900; border: 2px solid var(--ink); }
+.tick.off { background: var(--card); opacity: .55; }
+.tick.off:hover, .tick.off:focus-visible { opacity: 1; }

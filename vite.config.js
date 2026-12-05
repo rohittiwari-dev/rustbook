@@ -8,6 +8,8 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 // It does not exist in the built dist/index.html.
 export default defineConfig({
   plugins: [react(), viteSingleFile()],
+  // Relative paths, so dist/ works from any sub-folder (and the manifest, icons and sw.js resolve next to index.html).
+  base: './',
   build: { outDir: 'dist' },
   server: {
     proxy: {

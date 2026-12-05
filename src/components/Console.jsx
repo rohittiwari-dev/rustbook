@@ -1,28 +1,8 @@
-// Pieces shared by the lesson pages, the playground and the “Fix the compiler
-// error” game: storage, rich text, the precompiled-output lookup and the console.
 import React from 'react';
-import { LESSONS, snippets } from './data.js';
-import GEN from './generated.json';
+import { Rich } from './Rich.jsx';
+import { RUSTC } from '../lib/known-outputs.js';
 
-export { GEN };
-export const RUSTC = 'rustc 1.97';
-
-export const store = {
-  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
-};
-export const norm = (c) => c.replace(/\s+/g, ' ').trim();
-
-// Every snippet we compiled ahead of time, looked up by its (whitespace-normalised) code.
-export const KNOWN = new Map();
-for (const s of snippets()) if (s.code && GEN[s.key]) KNOWN.set(norm(s.code), GEN[s.key]);
-for (const l of LESSONS) l.examples.forEach((e) => { if (e.verify === false) KNOWN.set(norm(e.code), { ok: true, stdout: e.output + '\n', stderr: '', exit: 0, manual: true }); });
-
-export function Rich({ text }) {
-  const parts = text.split(/(`[^`]+`)/g);
-  return parts.map((p, i) => (p.startsWith('`') && p.endsWith('`') && p.length > 2 ? <code key={i} className="ic">{p.slice(1, -1)}</code> : <React.Fragment key={i}>{p}</React.Fragment>));
-}
-
+// The terminal panel under every playground: idle, running, offline, fail or done (with the result).
 export function Console({ state, href, idleText }) {
   if (state.kind === 'idle') return <div className="console idle"><span className="prompt">$</span> {idleText || <>Press <b>Run</b> (or Ctrl/⌘ + Enter). Unchanged examples show their precompiled output instantly; edited code runs live on the official Rust Playground.</>}</div>;
   if (state.kind === 'running') return <div className="console" aria-live="polite"><span className="prompt">$</span> {state.msg}<span className="blink">▌</span></div>;

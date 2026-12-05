@@ -1,0 +1,48 @@
+/* remember + mistake */
+.duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: start; margin-top: 30px; }
+.remember { background: var(--note); transform: rotate(-.8deg); }
+.tape { position: absolute; top: -12px; left: 50%; width: 90px; height: 24px; transform: translateX(-50%) rotate(-4deg); background: var(--hl); opacity: .85; border: 1px dashed var(--ink); }
+.remember li { font-family: var(--hand); font-size: 22px; line-height: 1.25; margin: 8px 0; }
+/* tickable remember lists */
+.ticklist { list-style: none; padding-left: 0 !important; }
+.ticklist li { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; border-radius: 6px; }
+.ticklist li::marker { content: none; }
+.ticklist li .check { margin-top: .2em; }
+.ticklist li.got .tick-text { text-decoration: line-through; text-decoration-color: var(--good); text-decoration-thickness: 2px; opacity: .75; }
+.tick-count { font-size: 13.5px; color: var(--muted); margin: 0 0 4px; }
+.code { font: 13.5px/1.55 var(--mono); padding: 10px 12px; border-radius: 6px; overflow-x: auto; margin: 6px 0; background: var(--code-bg); color: var(--ink); }
+.code.bad { border-left: 5px solid var(--bad); }
+.code.good { border-left: 5px solid var(--good); }
+.why { font-size: 15px; margin: 8px 0; }
+.fix-label { font-family: var(--hand); font-size: 22px; margin: 10px 0 0; color: var(--good); }
+
+/* quiz */
+.quiz .q { font-weight: 700; }
+.quiz h3 { font-size: 28px; margin: 0; }
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px; }
+.opt { min-height: 48px; padding: 8px 14px; text-align: left; border: 2px solid var(--ink); border-radius: 12px 4px 14px 6px; background: var(--paper); cursor: pointer; font-size: 15.5px; color: var(--ink); }
+.opt:hover:not(:disabled) { background: var(--hl); }
+.opt.right { background: var(--good); color: var(--on-solid); font-weight: 800; }
+.opt.wrong { background: var(--bad); color: var(--on-solid); text-decoration: line-through; }
+.opt.dim { opacity: .5; }
+.opt:disabled { cursor: default; }
+.verdict { margin: 14px 0 0; }
+.verdict.ok b { color: var(--good); }
+.verdict.no b { color: var(--bad); }
+
+.lesson-foot { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+.pager { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 30px; padding-top: 20px; border-top: 2.5px dashed var(--ink); }
+
+/* cheat sheet */
+.cheat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 6px 20px; }
+.cheat-card { transform: rotate(var(--tilt)); margin: 10px 0; }
+.cheat-card:nth-child(3n+1) { background: var(--note); }
+.cheat-card:nth-child(3n+2) { background: var(--hl); }
+.cheat-card h2 { font-size: 26px; }
+.cheat-card li { font-size: 15px; margin: 5px 0; }
+.tips li { margin: 6px 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .crab.wave .claw-r, .blink { animation: none; }
+  .btn, .stop, body { transition: none; }
+}

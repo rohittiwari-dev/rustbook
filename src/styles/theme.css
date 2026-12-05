@@ -1,0 +1,42 @@
+/*
+VOICE: a friendly tutor's notebook — warm, clear, a bit playful, never cluttered.
+IDEA: a notebook of Rust notes; at night it turns into a chalkboard.
+PICTURE: a hand-drawn crab and wobbly ink diagrams; live editors are the working picture in each lesson.
+COLOUR and TYPE: white graph paper + ink + Rust orange + highlighter yellow; chalkboard green-black at night. Caveat headings, Nunito body, JetBrains Mono code.
+LAYOUT: sticky top bar, lesson sidebar, one readable column of cards and playgrounds.
+Theme: explicit variables per [data-mode] (no light-dark(), so older Safari works too).
+*/
+:root, :root[data-mode=light] {
+  color-scheme: light;
+  --paper: #fffefb; --grid: #e3ecf7; --ink: #1f1d1a; --muted: #5b5750;
+  --card: #ffffff; --note: #fff3bf; --hl: #d0ebff; --rust: #f2733a; --rust-hi: #ffb48a;
+  --accent: #c2410c; --good: #2b8a3e; --bad: #c92a2a; --warn: #b35c00;
+  --code-bg: #fbfaf6; --code-line: #f3f0e6; --shadow: #1f1d1a; --sel: #ffd8a8;
+  --term-bg: #1f1d1a; --term-ink: #eef0e8; --on-solid: #ffffff;
+  --t-k: #c2255c; --t-s: #2b8a3e; --t-c: #868e96; --t-n: #d9480f; --t-m: #5f3dc4; --t-t: #1864ab; --t-f: #0b7285; --t-l: #a61e4d;
+}
+:root[data-mode=dark] {
+  color-scheme: dark;
+  --paper: #1c2420; --grid: #26302b; --ink: #eef0e8; --muted: #aab3a8;
+  --card: #222c27; --note: #3a3a22; --hl: #1f3a4a; --rust: #f2894f; --rust-hi: #ffc09a;
+  --accent: #ff9a5c; --good: #8ce99a; --bad: #ff8787; --warn: #ffc078;
+  --code-bg: #17201b; --code-line: #1e2923; --shadow: #0b0f0d; --sel: #4a3a2a;
+  --term-bg: #0e1411; --term-ink: #e9f5e1; --on-solid: #10140f;
+  --t-k: #ff8fab; --t-s: #b2f2bb; --t-c: #7d8a80; --t-n: #ffc078; --t-m: #d0bfff; --t-t: #74c0fc; --t-f: #66d9e8; --t-l: #faa2c1;
+}
+:root { --sk: 255px 15px 225px 15px / 15px 225px 15px 255px; --hand: 'Caveat', 'Kalam', 'Comic Sans MS', cursive; --mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace; }
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-padding-top: 80px; background: var(--paper); }
+body {
+  margin: 0; color: var(--ink); overflow-x: clip; transition: background-color .25s;
+  font: 17px/1.65 'Nunito', system-ui, sans-serif;
+  background-color: var(--paper);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+button { font: inherit; color: inherit; }
+a { color: var(--accent); }
+.hand { font-family: var(--hand); font-weight: 700; letter-spacing: .2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.ic { font: .88em var(--mono); background: var(--code-line); border: 1px solid var(--grid); border-radius: 5px; padding: 1px 5px; overflow-wrap: anywhere; }
+.grow { flex: 1; }

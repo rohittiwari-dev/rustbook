@@ -1,0 +1,12 @@
+/* Global styles, in cascade order. Theme variables live in theme.css; each feature has its own file. */
+@import './theme.css';
+@import './ui.css';
+@import './layout.css';
+@import './features/home.css';
+@import './features/lesson.css';
+@import './features/playground.css';
+@import './features/progress-quiz.css';
+@import './responsive.css';
+@import './features/search.css';
+@import './features/fix-game.css';
+@import './features/study.css';

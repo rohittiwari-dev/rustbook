@@ -1,0 +1,24 @@
+/* fix-the-error game */
+.fix-score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; }
+.fix-stat { font-family: var(--hand); font-size: 22px; }
+.fix-stat b { color: var(--accent); }
+.fix-filters { padding: 0; border: 0; margin: 16px 0 0; }
+.fix-topic { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; }
+.fix-topic select { font: 700 14px 'Nunito', sans-serif; min-height: 40px; padding: 4px 10px; border: 2px solid var(--ink); border-radius: 18px 8px 16px 10px; background: var(--paper); color: var(--ink); }
+.fix-hide { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; margin-left: 8px; cursor: pointer; }
+.fix-count { font: 700 13px var(--mono); color: var(--muted); }
+.badge.fixed { background: var(--good); color: var(--on-solid); border-color: var(--good); }
+.console.fix-error { border-top: 0; border-bottom: 2px solid var(--ink); }
+.fix-help, .fix-verdict, .fix-expect { padding: 10px 16px; border-top: 1.5px dashed var(--ink); }
+.fix-help p, .fix-verdict p { margin: 4px 0; }
+.fix-help .hand { font-size: 21px; color: var(--accent); }
+.fix-diff { margin: 6px 0 10px; padding: 8px 12px; font: 13.5px/1.55 var(--mono); white-space: pre; overflow-x: auto; background: var(--code-bg); border: 1.5px solid var(--ink); border-radius: 8px; }
+.fix-diff .del { color: var(--bad); }
+.fix-diff .add { color: var(--good); }
+.fix-verdict.win { background: var(--note); }
+.fix-verdict.win b, .fix-verdict.win { color: var(--ink); }
+.fix-verdict.no b { color: var(--bad); }
+.fix-verdict.unverified b { color: var(--warn); }
+.fix-expect { background: var(--term-bg); color: var(--term-ink); }
+.fix-expect .exps-label { color: var(--rust-hi); display: block; font-size: 20px; }
+.btn:disabled { opacity: .5; cursor: default; transform: none; }
